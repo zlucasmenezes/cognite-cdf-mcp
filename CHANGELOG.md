@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0](https://github.com/zlucasmenezes/cognite-cdf-mcp/compare/v0.2.1...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* in-memory session token without env vars ([#26](https://github.com/zlucasmenezes/cognite-cdf-mcp/issues/26)) ([94f48e3](https://github.com/zlucasmenezes/cognite-cdf-mcp/commit/94f48e33c8266ec7380f73e13695b2461cecf14a))
+* **mcp:** add delete_container_constraints ([#28](https://github.com/zlucasmenezes/cognite-cdf-mcp/issues/28)) ([7c20a23](https://github.com/zlucasmenezes/cognite-cdf-mcp/commit/7c20a23faf35e20db11a0cc806bcacab6b07d5b0))
+
+
+### Bug Fixes
+
+* **mcp:** distinguish missing READ from space not found ([#25](https://github.com/zlucasmenezes/cognite-cdf-mcp/issues/25)) ([ee45b8f](https://github.com/zlucasmenezes/cognite-cdf-mcp/commit/ee45b8f1940ab2071e8e690e3aab2c49ccbfd4c9))
+
 ## [Unreleased]
 
 ### Features
