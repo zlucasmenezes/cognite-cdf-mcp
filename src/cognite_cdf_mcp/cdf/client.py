@@ -50,7 +50,13 @@ def get_cognite_client(environment: str | None = None) -> CogniteClient:
         return client
 
 
+def drop_cached_client(key: tuple[str, str, str]) -> None:
+    """Remove one cached client (e.g. after a session token change)."""
+    with _clients_lock:
+        _clients.pop(key, None)
+
+
 def clear_client_cache() -> None:
-    """Drop cached clients (mainly for tests)."""
+    """Drop all cached clients (tests, or when auth may have changed broadly)."""
     with _clients_lock:
         _clients.clear()
