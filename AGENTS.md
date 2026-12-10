@@ -10,6 +10,7 @@ Additional environments are `CDF_PROJECT_<ALIAS>` (alias lowercased). `CDF_CLUST
 
 - `list_environments` lists `default` and every alias (project, cluster, active flag).
 - `use_environment(name="qa")` sets the session default for following calls.
+- Prefer `CDF_TOKEN` / `CDF_TOKEN_<ALIAS>` in `.env` or the MCP `env` block. `set_session_token(token, environment?)` is a last-resort convenience: it keeps a token in memory for one environment (precedence over env vars, never written to disk, never returned). Use it only when the user pastes the token in chat; the value can remain in chat history. Not for day-to-day use. `clear_session_token(environment?)` removes it. `list_environments` shows `tokenSource` (`session` or `env`).
 - Any CDF tool accepts `environment` to override that default for one call. JSON object responses include `environment` and `project`.
 - An unknown alias returns `UnknownEnvironment` and the available names.
 

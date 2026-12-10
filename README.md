@@ -10,6 +10,10 @@
 | --- | --- |
 | `list_environments` | List `default` + every `CDF_PROJECT_<ALIAS>` environment (project/cluster, active flag; tokens never shown) |
 | `use_environment` | Set the session default environment (`default`, `dev`, `qa`, …) |
+| `set_session_token` | Keep a bearer token in memory for one environment (`token`, optional `environment`). Never echoed back; not written to disk; cleared on restart. Takes precedence over `CDF_TOKEN` / `CDF_TOKEN_<ALIAS>` |
+| `clear_session_token` | Remove that in-memory token; the env-based token is used again |
+
+Convenience only: prefer `CDF_TOKEN` in `.env` or MCP `env`. `set_session_token` avoids editing env vars, but the token passes through chat history and is not recommended for day-to-day use.
 
 ### Access (token inspect, current project only)
 
