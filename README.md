@@ -98,13 +98,11 @@ uv sync --group dev
 
 ### Environment variables
 
-Always required:
-
 | Variable | Description |
 | --- | --- |
-| `CDF_PROJECT` | CDF project name |
-| `CDF_CLUSTER` | Cluster id, e.g. `westeurope-1` |
-| `CDF_TOKEN` | Bearer access token for CDF |
+| `CDF_PROJECT` | CDF project name (required) |
+| `CDF_CLUSTER` | Cluster id, e.g. `westeurope-1` (required) |
+| `CDF_TOKEN` | Bearer access token for CDF (optional when using `set_session_token`; prefer `.env` / MCP `env` for day-to-day) |
 
 Example:
 

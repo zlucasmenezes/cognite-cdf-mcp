@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from cognite_cdf_mcp.cdf.client import effective_environment
+from cognite_cdf_mcp.cdf.client import drop_cached_client, effective_environment
 from cognite_cdf_mcp.cdf.session import get_active_environment, set_active_environment
 from cognite_cdf_mcp.config import (
     ResolvedSettings,
@@ -36,6 +36,14 @@ def unknown_environment_error(exc: UnknownEnvironmentError) -> dict[str, Any]:
         "available": exc.available,
         "hints": ["Call list_environments to see configured aliases."],
     }
+
+
+def _previous_client_cache_key(environment: str) -> tuple[str, str, str] | None:
+    """Cache key for the token currently resolved for ``environment``, if any."""
+    try:
+        return resolve_environment(environment).client_cache_key
+    except (UnknownEnvironmentError, ValueError):
+        return None
 
 
 def list_environments() -> str:
@@ -80,6 +88,7 @@ def use_environment(name: str) -> str:
 def set_session_token(token: str, environment: str | None = None) -> str:
     """Keep a token in memory for one environment. Never echoes the token."""
     target = effective_environment(environment)
+    previous_key = _previous_client_cache_key(target)
     try:
         alias = remember_session_token(target, token)
         cfg = resolve_environment(alias)
@@ -87,6 +96,9 @@ def set_session_token(token: str, environment: str | None = None) -> str:
         return json.dumps(unknown_environment_error(exc), indent=2)
     except ValueError as exc:
         return json.dumps({"error": "InvalidToken", "message": str(exc)}, indent=2)
+
+    if previous_key is not None and previous_key != cfg.client_cache_key:
+        drop_cached_client(previous_key)
 
     return json.dumps(
         {
@@ -104,7 +116,10 @@ def set_session_token(token: str, environment: str | None = None) -> str:
 def clear_session_token(environment: str | None = None) -> str:
     """Drop the in-memory token for one environment (env-based token is used again)."""
     target = effective_environment(environment)
+    previous_key = _previous_client_cache_key(target)
     alias = forget_session_token(target)
+    if previous_key is not None:
+        drop_cached_client(previous_key)
     try:
         cfg = resolve_environment(alias)
     except UnknownEnvironmentError as exc:

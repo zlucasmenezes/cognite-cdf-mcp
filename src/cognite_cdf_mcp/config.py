@@ -63,7 +63,10 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Load settings once; fails early if required env vars are missing."""
+    """Load settings once; fails early if project/cluster env vars are missing.
+
+    ``cdf_token`` may be empty when auth will come from ``set_session_token``.
+    """
     return Settings()  # type: ignore[call-arg]
 
 
