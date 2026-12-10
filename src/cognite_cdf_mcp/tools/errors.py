@@ -250,7 +250,15 @@ def not_found_instance(
         }
         return body
 
-    space_ok = _space_exists(client, space)
+    # spaces.retrieve needs dataModelsAcl:READ — do not infer absence from an empty
+    # result when the token only has dataModelInstancesAcl:READ.
+    space_models_access = _read_access(client, acl=MODELS_ACL, space=space)
+    space_ok: bool | None
+    if is_denied(space_models_access):
+        space_ok = None
+    else:
+        space_ok = _space_exists(client, space)
+
     hints: list[str] = [
         "Try search_instances or query_instances on the expected view.",
         "If you projected through a view, the node may exist without properties for that view "
@@ -276,6 +284,15 @@ def not_found_instance(
         message = (
             f"{detail} Space {space!r} exists — the id may be wrong, "
             "or a view projection/filter hid the instance."
+        )
+    elif is_denied(space_models_access):
+        message = (
+            f"{detail} Space {space!r} existence could not be verified. "
+            f"{denial_detail(space_models_access)}"
+        )
+        hints.insert(
+            0,
+            "Call get_access(space=..., acl='dataModelsAcl') — spaces.retrieve needs READ there.",
         )
     else:
         message = detail

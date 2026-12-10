@@ -133,8 +133,11 @@ def test_not_found_instance_forbidden_uses_instances_acl() -> None:
     client.data_modeling.spaces.retrieve.assert_not_called()
 
 
-def test_not_found_instance_absent_space_when_read_allowed() -> None:
-    client = _client(_cap("dataModelInstancesAcl", ["READ"], all_spaces=True))
+def test_not_found_instance_absent_space_when_models_read_allowed() -> None:
+    client = _client(
+        _cap("dataModelInstancesAcl", ["READ"], all_spaces=True),
+        _cap("dataModelsAcl", ["READ"], all_spaces=True),
+    )
     client.data_modeling.spaces.retrieve.return_value = None
     out = not_found_instance(
         client,
@@ -145,3 +148,19 @@ def test_not_found_instance_absent_space_when_read_allowed() -> None:
     assert out["error"] == "NotFound"
     assert out["context"]["spaceExists"] is False
     assert "does not exist" in out["message"]
+
+
+def test_not_found_instance_does_not_claim_absent_without_models_read() -> None:
+    client = _client(_cap("dataModelInstancesAcl", ["READ"], all_spaces=True))
+    out = not_found_instance(
+        client,
+        space="sp_secret",
+        external_id="n1",
+        instance_type="node",
+    )
+    assert out["error"] == "NotFound"
+    assert out["context"]["spaceExists"] is None
+    assert "does not exist" not in out["message"]
+    assert "could not be verified" in out["message"]
+    assert "dataModelsAcl" in out["message"]
+    client.data_modeling.spaces.retrieve.assert_not_called()
