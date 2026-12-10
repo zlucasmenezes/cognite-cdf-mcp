@@ -1,4 +1,10 @@
-"""Actionable NotFound / context helpers for tool responses."""
+"""Actionable NotFound / Forbidden helpers for tool responses.
+
+CDF retrieve-by-id returns empty both when a space is missing and when the
+token lacks READ on that space. These helpers call token inspect (via
+``check_spaces``) so agents are not told a space "does not exist" when the
+real issue is missing access.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +14,14 @@ from typing import Any, Literal
 from cognite.client import CogniteClient
 from cognite.client.data_classes.data_modeling import ViewId
 from cognite.client.exceptions import CogniteAPIError, CogniteException
+
+from cognite_cdf_mcp.tools.access import (
+    INSTANCES_ACL,
+    MODELS_ACL,
+    check_spaces,
+    denial_detail,
+    is_denied,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +54,54 @@ def _view_exists(client: CogniteClient, space: str, external_id: str, version: s
         return None
 
 
+def _read_access(client: CogniteClient, *, acl: str, space: str) -> dict[str, Any]:
+    return check_spaces(client, acl=acl, action="READ", spaces=[space])
+
+
+def _forbidden_space(
+    *,
+    resource: str,
+    space: str,
+    detail: str,
+    access: dict[str, Any],
+    extra_hints: list[str] | None = None,
+) -> dict[str, Any]:
+    """Empty retrieve + missing READ: do not claim the space is absent."""
+    hints = [
+        (
+            f"Call get_access(space={space!r}, acl={access.get('acl')!r}) "
+            "to see READ/WRITE for this space."
+        ),
+        "CDF returns empty for both missing spaces and spaces outside your READ scope.",
+        "list_spaces only returns spaces your token can read.",
+    ]
+    if extra_hints:
+        hints.extend(extra_hints)
+    return {
+        "error": "Forbidden",
+        "message": (
+            f"{detail} Space {space!r} is not visible. {denial_detail(access)} "
+            "It may be missing or outside your READ scope."
+        ),
+        "access": access,
+        "hints": hints,
+        "context": {
+            "resource": resource,
+            "space": space,
+            "spaceVisible": False,
+        },
+    }
+
+
 def not_found_space(client: CogniteClient, space: str) -> dict[str, Any]:
+    access = _read_access(client, acl=MODELS_ACL, space=space)
+    if is_denied(access):
+        return _forbidden_space(
+            resource="space",
+            space=space,
+            detail=f"Space not retrieved: space={space!r}.",
+            access=access,
+        )
     return {
         "error": "NotFound",
         "message": (
@@ -61,26 +122,31 @@ def not_found_view(
     external_id: str,
     version: str,
 ) -> dict[str, Any]:
+    access = _read_access(client, acl=MODELS_ACL, space=space)
+    detail = f"View not found: space={space!r}, externalId={external_id!r}, version={version!r}."
+    if is_denied(access):
+        return _forbidden_space(
+            resource="view",
+            space=space,
+            detail=detail,
+            access=access,
+            extra_hints=[
+                "View ids are case-sensitive; version must match exactly (e.g. v1 / v1.0.0).",
+            ],
+        )
+
     space_ok = _space_exists(client, space)
     hints: list[str] = [
         "View ids are case-sensitive; version must match exactly (e.g. v1 / v1.0.0).",
         "Call list_views with the space filter to see available externalId/version pairs.",
     ]
     if space_ok is False:
-        message = (
-            f"View not found: space={space!r}, externalId={external_id!r}, version={version!r}. "
-            f"Space {space!r} does not exist."
-        )
+        message = f"{detail} Space {space!r} does not exist."
         hints.insert(0, "Create or pick an existing space before retrieving the view.")
     elif space_ok is True:
-        message = (
-            f"View not found: space={space!r}, externalId={external_id!r}, version={version!r}. "
-            f"Space {space!r} exists — check externalId/version via list_views."
-        )
+        message = f"{detail} Space {space!r} exists — check externalId/version via list_views."
     else:
-        message = (
-            f"View not found: space={space!r}, externalId={external_id!r}, version={version!r}."
-        )
+        message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
 
 
@@ -91,26 +157,32 @@ def not_found_data_model(
     external_id: str,
     version: str,
 ) -> dict[str, Any]:
+    access = _read_access(client, acl=MODELS_ACL, space=space)
+    detail = (
+        f"Data model not found: space={space!r}, externalId={external_id!r}, version={version!r}."
+    )
+    if is_denied(access):
+        return _forbidden_space(
+            resource="dataModel",
+            space=space,
+            detail=detail,
+            access=access,
+            extra_hints=[
+                "Call list_data_models with the space filter to see externalId/version pairs.",
+            ],
+        )
+
     space_ok = _space_exists(client, space)
     hints = [
         "Call list_data_models with the space filter to see externalId/version pairs.",
         "Versions are exact strings (e.g. v1).",
     ]
     if space_ok is False:
-        message = (
-            f"Data model not found: space={space!r}, externalId={external_id!r}, "
-            f"version={version!r}. Space {space!r} does not exist."
-        )
+        message = f"{detail} Space {space!r} does not exist."
     elif space_ok is True:
-        message = (
-            f"Data model not found: space={space!r}, externalId={external_id!r}, "
-            f"version={version!r}. Space {space!r} exists — verify externalId/version."
-        )
+        message = f"{detail} Space {space!r} exists — verify externalId/version."
     else:
-        message = (
-            f"Data model not found: space={space!r}, externalId={external_id!r}, "
-            f"version={version!r}."
-        )
+        message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
 
 
@@ -120,22 +192,29 @@ def not_found_container(
     space: str,
     external_id: str,
 ) -> dict[str, Any]:
+    access = _read_access(client, acl=MODELS_ACL, space=space)
+    detail = f"Container not found: space={space!r}, externalId={external_id!r}."
+    if is_denied(access):
+        return _forbidden_space(
+            resource="container",
+            space=space,
+            detail=detail,
+            access=access,
+            extra_hints=[
+                "Call list_containers with the space filter to discover container externalIds.",
+            ],
+        )
+
     space_ok = _space_exists(client, space)
     hints = [
         "Call list_containers with the space filter to discover container externalIds.",
     ]
     if space_ok is False:
-        message = (
-            f"Container not found: space={space!r}, externalId={external_id!r}. "
-            f"Space {space!r} does not exist."
-        )
+        message = f"{detail} Space {space!r} does not exist."
     elif space_ok is True:
-        message = (
-            f"Container not found: space={space!r}, externalId={external_id!r}. "
-            f"Space {space!r} exists — verify the container externalId."
-        )
+        message = f"{detail} Space {space!r} exists — verify the container externalId."
     else:
-        message = f"Container not found: space={space!r}, externalId={external_id!r}."
+        message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
 
 
@@ -149,6 +228,28 @@ def not_found_instance(
     view_external_id: str | None = None,
     view_version: str | None = None,
 ) -> dict[str, Any]:
+    access = _read_access(client, acl=INSTANCES_ACL, space=space)
+    detail = (
+        f"Instance not found: type={instance_type!r}, space={space!r}, externalId={external_id!r}."
+    )
+    if is_denied(access):
+        body = _forbidden_space(
+            resource="instance",
+            space=space,
+            detail=detail,
+            access=access,
+            extra_hints=[
+                "Try search_instances or query_instances on a space your token can read.",
+                "Call inspect_instance only after confirming dataModelInstancesAcl:READ.",
+            ],
+        )
+        body["context"] = {
+            **body["context"],
+            "instanceType": instance_type,
+            "externalId": external_id,
+        }
+        return body
+
     space_ok = _space_exists(client, space)
     hints: list[str] = [
         "Try search_instances or query_instances on the expected view.",
@@ -169,22 +270,15 @@ def not_found_instance(
             )
 
     if space_ok is False:
-        message = (
-            f"Instance not found: type={instance_type!r}, space={space!r}, "
-            f"externalId={external_id!r}. Space {space!r} does not exist."
-        )
+        message = f"{detail} Space {space!r} does not exist."
         hints.insert(0, "Pick an existing instance space (list_spaces / get_space).")
     elif space_ok is True:
         message = (
-            f"Instance not found: type={instance_type!r}, space={space!r}, "
-            f"externalId={external_id!r}. Space {space!r} exists — the id may be wrong, "
+            f"{detail} Space {space!r} exists — the id may be wrong, "
             "or a view projection/filter hid the instance."
         )
     else:
-        message = (
-            f"Instance not found: type={instance_type!r}, space={space!r}, "
-            f"externalId={external_id!r}."
-        )
+        message = detail
 
     return {
         "error": "NotFound",
