@@ -354,7 +354,7 @@ dev = [
 
 [[package]]
 name = "cognite-sdk"
-version = "8.26.0"
+version = "8.27.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
@@ -365,9 +365,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/09/a7ce0f153b14c4e475f0eb06bb4fe3fb35dded637d9affce3942218f0c5c/cognite_sdk-8.26.0.tar.gz", hash = "sha256:a5f81c24a4b0bfa85f682b7e403b52f2b4e0bebe5ea1ab3a8571d738af10d2ef", size = 865213, upload-time = "2026-11-30T18:31:39.44Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/a5/08cfbb23c8ece140452b278e3eded2796a329325686a6e9297e0d65e6770/cognite_sdk-8.27.0.tar.gz", hash = "sha256:2547c6c88a05e7c93c4b3a14621e575f54aaa93e256d0a145a310dc79f991810", size = 865291, upload-time = "2026-12-02T23:27:08.173Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/b5/08edfa9a3a819ba6ed16ebc6ca2db1c909012c0feaa6c638fbecb866e51f/cognite_sdk-8.26.0-py3-none-any.whl", hash = "sha256:67f86f073b4201606c34c41901e2c56cc4a20ef8439e6306d05132a106e33b07", size = 1093054, upload-time = "2026-11-30T18:31:37.23Z" },
+    { url = "https://files.pythonhosted.org/packages/64/46/ef23ceefcebde49d864c59477f2f5f887b898ebcff3e0bdee74b18c0a7a6/cognite_sdk-8.27.0-py3-none-any.whl", hash = "sha256:4a5980282b80187a15d4e991c1d26a85fd25d1e62a6555e65f8a0bb8890b793e", size = 1092745, upload-time = "2026-12-02T23:27:06.047Z" },
 ]
 
 [[package]]
