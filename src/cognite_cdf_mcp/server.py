@@ -24,6 +24,9 @@ from cognite_cdf_mcp.tools.apply_data_models import apply_data_models as _apply_
 from cognite_cdf_mcp.tools.apply_instances import apply_instances as _apply_instances
 from cognite_cdf_mcp.tools.apply_spaces import apply_spaces as _apply_spaces
 from cognite_cdf_mcp.tools.apply_views import apply_views as _apply_views
+from cognite_cdf_mcp.tools.delete_container_constraints import (
+    delete_container_constraints as _delete_container_constraints,
+)
 from cognite_cdf_mcp.tools.delete_container_indexes import (
     delete_container_indexes as _delete_container_indexes,
 )
@@ -626,11 +629,14 @@ def apply_containers(
     At most 100 containers are sent per CDF request (apply and retrieve-by-ids).
     Longer lists run sequentially. If a later batch fails, the error includes
     completedBatches and the container ids already applied.
-    New indexes go in the container indexes map (btree/inverted). Existing indexes
-    cannot be edited in place — use delete_container_indexes, then apply again.
+    New indexes/constraints go in the container indexes/constraints maps. Existing
+    indexes/constraints cannot be removed by omitting them on upsert — use
+    delete_container_indexes or delete_container_constraints, then apply again.
     containers example: [{"space": "sp_x", "externalId": "Asset", "usedFor": "node",
     "properties": {"name": {"type": {"type": "text", "list": false}, "nullable": true}},
-    "indexes": {"nameIndex": {"indexType": "btree", "properties": ["name"]}}}]
+    "indexes": {"nameIndex": {"indexType": "btree", "properties": ["name"]}},
+    "constraints": {"nameUniq": {"constraintType": "uniqueness", "properties": ["name"],
+    "bySpace": true}}}]
 
     environment: optional alias from list_environments (default: session environment;
     see use_environment).
@@ -662,6 +668,34 @@ def delete_container_indexes(
         environment,
         _delete_container_indexes,
         indexes=indexes,
+        dry_run=dry_run,
+    )
+
+
+@mcp.tool(title="Delete container constraints", annotations=WRITE_ANNOTATIONS)
+def delete_container_constraints(
+    constraints: list[dict[str, Any]] | str,
+    dry_run: bool = DEFAULT_DRY_RUN,
+    environment: str | None = None,
+) -> str:
+    """Delete one or more constraints from containers.
+
+    Requires dataModelsAcl:WRITE for an actual delete.
+    Defaults to dry_run=true (preview only); pass dry_run=false to delete.
+    At most 10 constraints are sent per CDF request. Longer lists run sequentially.
+    If a later batch fails, the error includes completedBatches and the constraint
+    ids already deleted. Omitting a constraint from apply_containers does not
+    remove it — use this tool (POST /models/containers/constraints/delete).
+    constraints example: [{"space": "sp_x", "containerExternalId": "Asset",
+    "identifier": "auditableEntityPresent"}]
+
+    environment: optional alias from list_environments (default: session environment;
+    see use_environment).
+    """
+    return _call(
+        environment,
+        _delete_container_constraints,
+        constraints=constraints,
         dry_run=dry_run,
     )
 

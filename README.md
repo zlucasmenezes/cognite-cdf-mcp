@@ -61,10 +61,11 @@ Every CDF tool below also accepts an optional `environment` argument that overri
 | Tool | Description |
 | --- | --- |
 | `apply_spaces` | Create/update spaces (`dry_run=true` by default; ≤100 per CDF request, sequential batches) |
-| `apply_containers` | Create/update containers and add indexes (`dry_run=true` by default; ≤100 per CDF request; indexes via `indexes` map) |
+| `apply_containers` | Create/update containers and add indexes/constraints (`dry_run=true` by default; ≤100 per CDF request; via `indexes` / `constraints` maps — omit does not delete) |
 | `apply_views` | Create/update views (`dry_run=true` by default; ≤100 per CDF request, sequential batches) |
 | `apply_data_models` | Create/update data models (`dry_run=true` by default; ≤100 per CDF request; bare view refs stay references) |
 | `delete_container_indexes` | Delete container indexes (`dry_run=true` by default; ≤10 per CDF request; indexes are not editable in place) |
+| `delete_container_constraints` | Delete container constraints (`dry_run=true` by default; ≤10 per CDF request; omit-on-upsert does not remove them) |
 | `delete_containers` | Delete containers by space / externalId (`dry_run=true` by default; ≤100 per CDF request; dry run does not validate dependencies) |
 | `delete_data_models` | Delete data models by space / externalId / version (`dry_run=true` by default; ≤100 per CDF request; does not delete referenced views) |
 | `delete_spaces` | Delete spaces by id (`dry_run=true` by default; ≤100 per CDF request; skips missing ids; dry run does not validate dependencies) |

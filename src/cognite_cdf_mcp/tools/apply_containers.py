@@ -13,6 +13,7 @@ from cognite.client.exceptions import CogniteAPIError, CogniteException
 from cognite_cdf_mcp.tools.access import MODELS_ACL, check_spaces, denial_detail, is_denied
 from cognite_cdf_mcp.tools.params import (
     DEFAULT_DRY_RUN,
+    MAX_CONSTRAINTS_PER_CONTAINER,
     MAX_INDEXES_PER_CONTAINER,
     MAX_SCHEMA_PER_REQUEST,
     parse_object_list,
@@ -29,12 +30,18 @@ logger = logging.getLogger(__name__)
 
 
 def _parse_container(item: dict[str, Any]) -> ContainerApply:
+    external_id = item.get("externalId") or item.get("external_id") or "?"
     indexes = item.get("indexes")
     if isinstance(indexes, dict) and len(indexes) > MAX_INDEXES_PER_CONTAINER:
-        external_id = item.get("externalId") or item.get("external_id") or "?"
         raise ValueError(
             f"container {external_id!r} has {len(indexes)} indexes; "
             f"CDF allows at most {MAX_INDEXES_PER_CONTAINER}"
+        )
+    constraints = item.get("constraints")
+    if isinstance(constraints, dict) and len(constraints) > MAX_CONSTRAINTS_PER_CONTAINER:
+        raise ValueError(
+            f"container {external_id!r} has {len(constraints)} constraints; "
+            f"CDF allows at most {MAX_CONSTRAINTS_PER_CONTAINER}"
         )
     try:
         return ContainerApply.load(item)
@@ -74,12 +81,20 @@ def apply_containers(
         },
         "indexes": {
           "nameIndex": {"indexType": "btree", "properties": ["name"]}
+        },
+        "constraints": {
+          "nameUniq": {
+            "constraintType": "uniqueness",
+            "properties": ["name"],
+            "bySpace": true
+          }
         }
       }
 
-    New indexes are created through this apply (up to 10 per container). Existing
-    indexes cannot be edited in place — delete them with
-    ``delete_container_indexes``, then apply a replacement definition.
+    New indexes and constraints are created through this apply (up to 10 of each
+    per container). Omitting an existing index or constraint on upsert does
+    **not** remove it — delete with ``delete_container_indexes`` or
+    ``delete_container_constraints``, then apply a replacement definition.
 
     Defaults to ``DEFAULT_DRY_RUN`` (retrieve existing; no write). Pass
     ``dry_run=false`` to apply. Requires ``dataModelsAcl:WRITE`` for an actual write.

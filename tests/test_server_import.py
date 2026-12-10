@@ -42,6 +42,7 @@ def test_server_imports_and_registers_core_tools() -> None:
         "apply_views",
         "apply_data_models",
         "delete_container_indexes",
+        "delete_container_constraints",
         "delete_containers",
         "delete_data_models",
     ):
@@ -57,6 +58,7 @@ def test_server_imports_and_registers_core_tools() -> None:
         "delete_containers",
         "delete_data_models",
         "delete_container_indexes",
+        "delete_container_constraints",
         "apply_instances",
         "delete_instances",
         "delete_view",
@@ -73,13 +75,22 @@ def test_server_imports_and_registers_core_tools() -> None:
 
     apply_containers_doc = tools["apply_containers"].description or ""
     assert "indexes" in apply_containers_doc
+    assert "constraints" in apply_containers_doc
     assert "delete_container_indexes" in apply_containers_doc
+    assert "delete_container_constraints" in apply_containers_doc
 
     delete_indexes = tools["delete_container_indexes"]
     delete_indexes_doc = delete_indexes.description or ""
     assert "10" in delete_indexes_doc
     assert "completedBatches" in delete_indexes_doc
     assert delete_indexes.annotations.destructive_hint is True
+
+    delete_constraints = tools["delete_container_constraints"]
+    delete_constraints_doc = delete_constraints.description or ""
+    assert "10" in delete_constraints_doc
+    assert "completedBatches" in delete_constraints_doc
+    assert "apply_containers" in delete_constraints_doc
+    assert delete_constraints.annotations.destructive_hint is True
 
     delete_containers = tools["delete_containers"]
     delete_containers_doc = delete_containers.description or ""
