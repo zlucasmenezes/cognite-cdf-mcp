@@ -84,6 +84,13 @@ SESSION_ANNOTATIONS = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
+# Sets or clears an in-memory token (no CDF call). Changes local state, so not readOnly.
+LOCAL_STATE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
 # Static filter DSL docs (no CDF / network). Closed-world, unlike live CDF reads.
 FILTER_DOCS_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=True,
@@ -141,6 +148,35 @@ def use_environment(name: str) -> str:
     Does not call CDF (session-only; safe with write tools disabled).
     """
     return _environments.use_environment(name)
+
+
+@mcp.tool(title="Set session token", annotations=LOCAL_STATE_ANNOTATIONS)
+def set_session_token(token: str, environment: str | None = None) -> str:
+    """Store a CDF bearer token in memory for one environment, instead of an env variable.
+
+    Convenience only — prefer CDF_TOKEN in .env or MCP env. Not recommended for
+    day-to-day use: the token passes through chat history. Use only when the user
+    pastes the token in chat. Kept in this server process only (never written to
+    disk) until clear_session_token or a restart. Takes precedence over CDF_TOKEN
+    / CDF_TOKEN_<ALIAS>. The token is never returned. Does not call CDF; the next
+    CDF call shows whether the token works.
+
+    environment: optional alias from list_environments (default: session environment;
+    see use_environment). Use "default" for the CDF_PROJECT profile.
+    """
+    return _environments.set_session_token(token, environment)
+
+
+@mcp.tool(title="Clear session token", annotations=LOCAL_STATE_ANNOTATIONS)
+def clear_session_token(environment: str | None = None) -> str:
+    """Remove the in-memory token for one environment; the env-based token is used again.
+
+    Does not call CDF.
+
+    environment: optional alias from list_environments (default: session environment;
+    see use_environment).
+    """
+    return _environments.clear_session_token(environment)
 
 
 @mcp.tool(title="Get access", annotations=READ_ANNOTATIONS)
