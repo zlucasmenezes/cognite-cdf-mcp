@@ -58,6 +58,10 @@ def _read_access(client: CogniteClient, *, acl: str, space: str) -> dict[str, An
     return check_spaces(client, acl=acl, action="READ", spaces=[space])
 
 
+def _access_unknown(access: dict[str, Any]) -> bool:
+    return access.get("error") == "AccessUnknown"
+
+
 def _forbidden_space(
     *,
     resource: str,
@@ -102,6 +106,21 @@ def not_found_space(client: CogniteClient, space: str) -> dict[str, Any]:
             detail=f"Space not retrieved: space={space!r}.",
             access=access,
         )
+    if _access_unknown(access):
+        return {
+            "error": "NotFound",
+            "message": (
+                f"Space not found: space={space!r}. "
+                "Token access could not be verified — the space may be missing "
+                "or outside your READ scope."
+            ),
+            "hints": [
+                "Call get_access to retry token inspect.",
+                "Use list_spaces to browse available spaces.",
+                "Space ids are case-sensitive.",
+            ],
+            "access": access,
+        }
     return {
         "error": "NotFound",
         "message": (
@@ -135,7 +154,8 @@ def not_found_view(
             ],
         )
 
-    space_ok = _space_exists(client, space)
+    # Empty spaces.retrieve is ambiguous without a successful access check.
+    space_ok: bool | None = None if _access_unknown(access) else _space_exists(client, space)
     hints: list[str] = [
         "View ids are case-sensitive; version must match exactly (e.g. v1 / v1.0.0).",
         "Call list_views with the space filter to see available externalId/version pairs.",
@@ -145,6 +165,12 @@ def not_found_view(
         hints.insert(0, "Create or pick an existing space before retrieving the view.")
     elif space_ok is True:
         message = f"{detail} Space {space!r} exists — check externalId/version via list_views."
+    elif _access_unknown(access):
+        message = (
+            f"{detail} Space {space!r} existence could not be verified "
+            "(token access inspect failed)."
+        )
+        hints.insert(0, "Call get_access to retry token inspect.")
     else:
         message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
@@ -172,7 +198,7 @@ def not_found_data_model(
             ],
         )
 
-    space_ok = _space_exists(client, space)
+    space_ok: bool | None = None if _access_unknown(access) else _space_exists(client, space)
     hints = [
         "Call list_data_models with the space filter to see externalId/version pairs.",
         "Versions are exact strings (e.g. v1).",
@@ -181,6 +207,12 @@ def not_found_data_model(
         message = f"{detail} Space {space!r} does not exist."
     elif space_ok is True:
         message = f"{detail} Space {space!r} exists — verify externalId/version."
+    elif _access_unknown(access):
+        message = (
+            f"{detail} Space {space!r} existence could not be verified "
+            "(token access inspect failed)."
+        )
+        hints.insert(0, "Call get_access to retry token inspect.")
     else:
         message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
@@ -205,7 +237,7 @@ def not_found_container(
             ],
         )
 
-    space_ok = _space_exists(client, space)
+    space_ok: bool | None = None if _access_unknown(access) else _space_exists(client, space)
     hints = [
         "Call list_containers with the space filter to discover container externalIds.",
     ]
@@ -213,6 +245,12 @@ def not_found_container(
         message = f"{detail} Space {space!r} does not exist."
     elif space_ok is True:
         message = f"{detail} Space {space!r} exists — verify the container externalId."
+    elif _access_unknown(access):
+        message = (
+            f"{detail} Space {space!r} existence could not be verified "
+            "(token access inspect failed)."
+        )
+        hints.insert(0, "Call get_access to retry token inspect.")
     else:
         message = detail
     return {"error": "NotFound", "message": message, "hints": hints}
@@ -251,10 +289,10 @@ def not_found_instance(
         return body
 
     # spaces.retrieve needs dataModelsAcl:READ — do not infer absence from an empty
-    # result when the token only has dataModelInstancesAcl:READ.
+    # result when the token only has dataModelInstancesAcl:READ, or when inspect failed.
     space_models_access = _read_access(client, acl=MODELS_ACL, space=space)
     space_ok: bool | None
-    if is_denied(space_models_access):
+    if is_denied(space_models_access) or _access_unknown(space_models_access):
         space_ok = None
     else:
         space_ok = _space_exists(client, space)
@@ -294,6 +332,12 @@ def not_found_instance(
             0,
             "Call get_access(space=..., acl='dataModelsAcl') — spaces.retrieve needs READ there.",
         )
+    elif _access_unknown(space_models_access):
+        message = (
+            f"{detail} Space {space!r} existence could not be verified "
+            "(token access inspect failed)."
+        )
+        hints.insert(0, "Call get_access to retry token inspect.")
     else:
         message = detail
 

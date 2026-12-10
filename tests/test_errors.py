@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+from cognite.client.exceptions import CogniteAPIError
+
 from cognite_cdf_mcp.tools.errors import (
     not_found_container,
     not_found_data_model,
@@ -15,6 +17,15 @@ from cognite_cdf_mcp.tools.errors import (
     not_found_view,
 )
 from cognite_cdf_mcp.tools.get_space import get_space
+
+
+def _client_access_unknown() -> MagicMock:
+    """Token inspect fails → check_spaces returns AccessUnknown (no ``allowed``)."""
+    client = MagicMock()
+    client.config.project = "proj-preprod"
+    client.iam.token.inspect.side_effect = CogniteAPIError("inspect failed", 500)
+    client.data_modeling.spaces.retrieve.return_value = None
+    return client
 
 
 def _cap(
@@ -163,4 +174,39 @@ def test_not_found_instance_does_not_claim_absent_without_models_read() -> None:
     assert "does not exist" not in out["message"]
     assert "could not be verified" in out["message"]
     assert "dataModelsAcl" in out["message"]
+    client.data_modeling.spaces.retrieve.assert_not_called()
+
+
+def test_not_found_space_access_unknown_does_not_assert_absence() -> None:
+    client = _client_access_unknown()
+    out = not_found_space(client, "sp_ambiguous")
+    assert out["error"] == "NotFound"
+    assert "does not exist" not in out["message"]
+    assert "could not be verified" in out["message"]
+    assert out["access"]["error"] == "AccessUnknown"
+    assert any("get_access" in h for h in out["hints"])
+    client.data_modeling.spaces.retrieve.assert_not_called()
+
+
+def test_not_found_view_access_unknown_skips_space_retrieve() -> None:
+    client = _client_access_unknown()
+    out = not_found_view(client, space="sp_ambiguous", external_id="Asset", version="v1")
+    assert out["error"] == "NotFound"
+    assert "does not exist" not in out["message"]
+    assert "could not be verified" in out["message"]
+    client.data_modeling.spaces.retrieve.assert_not_called()
+
+
+def test_not_found_instance_access_unknown_space_exists_none() -> None:
+    client = _client_access_unknown()
+    out = not_found_instance(
+        client,
+        space="sp_ambiguous",
+        external_id="n1",
+        instance_type="node",
+    )
+    assert out["error"] == "NotFound"
+    assert out["context"]["spaceExists"] is None
+    assert "does not exist" not in out["message"]
+    assert "could not be verified" in out["message"]
     client.data_modeling.spaces.retrieve.assert_not_called()
