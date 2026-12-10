@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Features
+
+* **mcp:** add `delete_container_constraints` (CDF `POST /models/containers/constraints/delete`; omit-on-upsert via `apply_containers` does not remove constraints)
+
 ## [0.2.1](https://github.com/zlucasmenezes/cognite-cdf-mcp/compare/v0.2.0...v0.2.1) (2026-11-19)
 
 

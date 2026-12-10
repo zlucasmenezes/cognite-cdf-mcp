@@ -6,6 +6,8 @@ import json
 
 from cognite_cdf_mcp.tools.params import (
     DEFAULT_LIMIT,
+    MAX_CONSTRAINTS_PER_CONTAINER,
+    MAX_CONTAINER_CONSTRAINT_DELETE,
     MAX_CONTAINER_INDEX_DELETE,
     MAX_IN_FILTER_VALUES,
     MAX_INDEXES_PER_CONTAINER,
@@ -66,6 +68,8 @@ FILTER_DOCS: dict = {
         "spacesApplyDeleteMaxItemsPerCall": MAX_SPACES_PER_REQUEST,
         "indexesPerContainerMax": MAX_INDEXES_PER_CONTAINER,
         "containerIndexDeleteMaxPerCall": MAX_CONTAINER_INDEX_DELETE,
+        "constraintsPerContainerMax": MAX_CONSTRAINTS_PER_CONTAINER,
+        "containerConstraintDeleteMaxPerCall": MAX_CONTAINER_CONSTRAINT_DELETE,
         "notes": [
             f"in.values accepts at most {MAX_IN_FILTER_VALUES} entries; "
             "this MCP rejects larger filters early. Split into batches and merge.",
@@ -77,8 +81,12 @@ FILTER_DOCS: dict = {
             "`apply_data_models` / `delete_containers` / `delete_data_models` / "
             f"`delete_view`) send at most {MAX_SCHEMA_PER_REQUEST} items per CDF "
             f"call; spaces tools use {MAX_SPACES_PER_REQUEST}. "
-            f"Containers allow at most {MAX_INDEXES_PER_CONTAINER} indexes; "
-            f"`delete_container_indexes` chunks to {MAX_CONTAINER_INDEX_DELETE}.",
+            f"Containers allow at most {MAX_INDEXES_PER_CONTAINER} indexes and "
+            f"{MAX_CONSTRAINTS_PER_CONTAINER} constraints; "
+            f"`delete_container_indexes` chunks to {MAX_CONTAINER_INDEX_DELETE}; "
+            f"`delete_container_constraints` chunks to "
+            f"{MAX_CONTAINER_CONSTRAINT_DELETE}. Omitting an index/constraint on "
+            "apply_containers does not remove it.",
             "Only query_instances and schema list_* tools return nextCursor. "
             "search_instances and aggregate_instances do not. Page with "
             "nextCursor instead of raising limits aggressively. Exceeding CDF "
