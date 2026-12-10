@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Self
 
 from dotenv import dotenv_values
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,10 @@ CLUSTER_ALIAS_PREFIX = "CDF_CLUSTER_"
 TOKEN_ALIAS_PREFIX = "CDF_TOKEN_"
 
 _warned_reserved: set[str] = set()
+
+# Tokens given in chat for this process only (never written to disk). Keyed by alias.
+_session_tokens: dict[str, str] = {}
+_session_tokens_lock = threading.Lock()
 
 
 class UnknownEnvironmentError(ValueError):
@@ -46,13 +50,10 @@ class Settings(BaseSettings):
 
     cdf_project: str = Field(..., description="CDF project name")
     cdf_cluster: str = Field(..., description="CDF cluster, e.g. westeurope-1")
-    cdf_token: str = Field(..., description="Bearer access token for CDF")
-
-    @model_validator(mode="after")
-    def validate_auth_fields(self) -> Self:
-        if not self.cdf_token.strip():
-            raise ValueError("CDF_TOKEN is required")
-        return self
+    cdf_token: str = Field(
+        default="",
+        description="Bearer access token for CDF (optional if set_session_token is used)",
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -88,6 +89,8 @@ class ResolvedSettings:
     cdf_project: str
     cdf_cluster: str
     cdf_token: str
+    # "session" when the token came from set_session_token, otherwise "env".
+    token_source: str = "env"
 
     @property
     def base_url(self) -> str:
@@ -97,6 +100,44 @@ class ResolvedSettings:
     def client_cache_key(self) -> tuple[str, str, str]:
         """Identity of the underlying client (project, cluster, token)."""
         return (self.cdf_project, self.cdf_cluster, self.cdf_token)
+
+
+def remember_session_token(
+    name: str | None,
+    token: str,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Keep a token in memory for one environment. Returns the normalized alias.
+
+    The token is never persisted and never returned by tools. Clears on process restart.
+    """
+    alias = normalize_environment_name(name)
+    cleaned = (token or "").strip()
+    if not cleaned:
+        raise ValueError("token must not be empty")
+    if alias != DEFAULT_ENVIRONMENT:
+        aliases = discover_environments(environ)
+        if alias not in aliases:
+            raise UnknownEnvironmentError(alias, [DEFAULT_ENVIRONMENT, *sorted(aliases)])
+    with _session_tokens_lock:
+        _session_tokens[alias] = cleaned
+    return alias
+
+
+def forget_session_token(name: str | None) -> str:
+    """Drop the in-memory token for one environment. Returns the normalized alias."""
+    alias = normalize_environment_name(name)
+    with _session_tokens_lock:
+        _session_tokens.pop(alias, None)
+    return alias
+
+
+def get_session_token(name: str | None) -> str | None:
+    """In-memory token for one environment, if one was set in this process."""
+    alias = normalize_environment_name(name)
+    with _session_tokens_lock:
+        return _session_tokens.get(alias)
 
 
 def normalize_environment_name(name: str | None) -> str:
@@ -171,13 +212,18 @@ def resolve_environment(
     """
     cfg = base or get_settings()
     alias = normalize_environment_name(name)
+    session_token = get_session_token(alias)
 
     if alias == DEFAULT_ENVIRONMENT:
+        token = session_token or (cfg.cdf_token or "").strip()
+        if not token:
+            raise ValueError("default needs a token: call set_session_token or set CDF_TOKEN")
         return ResolvedSettings(
             environment=DEFAULT_ENVIRONMENT,
             cdf_project=cfg.cdf_project,
             cdf_cluster=cfg.cdf_cluster,
-            cdf_token=cfg.cdf_token,
+            cdf_token=token,
+            token_source="session" if session_token else "env",
         )
 
     aliases = discover_environments(environ)
@@ -185,10 +231,12 @@ def resolve_environment(
     if override is None:
         raise UnknownEnvironmentError(alias, [DEFAULT_ENVIRONMENT, *sorted(aliases)])
 
-    token = (override.token or cfg.cdf_token).strip()
+    env_token = (override.token or cfg.cdf_token or "").strip()
+    token = session_token or env_token
     if not token:
         raise ValueError(
-            f"Environment {alias!r} needs a token: set CDF_TOKEN_{alias.upper()} or CDF_TOKEN"
+            f"Environment {alias!r} needs a token: call set_session_token(environment={alias!r}) "
+            f"or set CDF_TOKEN_{alias.upper()} or CDF_TOKEN"
         )
 
     return ResolvedSettings(
@@ -196,4 +244,5 @@ def resolve_environment(
         cdf_project=override.project,
         cdf_cluster=override.cluster or cfg.cdf_cluster,
         cdf_token=token,
+        token_source="session" if session_token else "env",
     )
