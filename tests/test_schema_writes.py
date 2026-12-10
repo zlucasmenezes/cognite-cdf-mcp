@@ -13,10 +13,13 @@ from cognite.client.exceptions import CogniteAPIError
 from cognite_cdf_mcp.tools.apply_containers import apply_containers
 from cognite_cdf_mcp.tools.apply_data_models import apply_data_models
 from cognite_cdf_mcp.tools.apply_views import apply_views
+from cognite_cdf_mcp.tools.delete_container_constraints import delete_container_constraints
 from cognite_cdf_mcp.tools.delete_container_indexes import delete_container_indexes
 from cognite_cdf_mcp.tools.delete_containers import delete_containers
 from cognite_cdf_mcp.tools.delete_data_models import delete_data_models
 from cognite_cdf_mcp.tools.params import (
+    MAX_CONSTRAINTS_PER_CONTAINER,
+    MAX_CONTAINER_CONSTRAINT_DELETE,
     MAX_CONTAINER_INDEX_DELETE,
     MAX_INDEXES_PER_CONTAINER,
     MAX_SCHEMA_PER_REQUEST,
@@ -437,6 +440,133 @@ def test_delete_container_indexes_skips_missing_on_real_delete() -> None:
     assert deleted == [(ContainerId("sp_x", "Asset"), "nameIndex")]
 
 
+def test_delete_container_constraints_chunks_at_10() -> None:
+    client = MagicMock()
+    existing = _schema_obj("sp_x", "Asset")
+    existing.constraints = {f"c-{i}": object() for i in range(MAX_CONTAINER_CONSTRAINT_DELETE + 1)}
+    client.data_modeling.containers.retrieve.return_value = [existing]
+    client.data_modeling.containers.delete_constraints.side_effect = lambda ids: list(ids)
+    items = [
+        {
+            "space": "sp_x",
+            "containerExternalId": "Asset",
+            "identifier": f"c-{i}",
+        }
+        for i in range(MAX_CONTAINER_CONSTRAINT_DELETE + 1)
+    ]
+    out = json.loads(delete_container_constraints(client, constraints=items, dry_run=False))
+    assert out["deleted"] is True
+    assert out["batches"] == 2
+    assert client.data_modeling.containers.delete_constraints.call_count == 2
+    first = client.data_modeling.containers.delete_constraints.call_args_list[0].args[0]
+    second = client.data_modeling.containers.delete_constraints.call_args_list[1].args[0]
+    assert len(first) == MAX_CONTAINER_CONSTRAINT_DELETE
+    assert len(second) == 1
+    assert first[0] == (ContainerId("sp_x", "Asset"), "c-0")
+
+
+def test_delete_container_constraints_dry_run_reports_found_and_missing() -> None:
+    client = MagicMock()
+    existing = _schema_obj("sp_x", "Asset")
+    existing.constraints = {"auditableEntityPresent": object()}
+    client.data_modeling.containers.retrieve.return_value = [existing]
+    client.iam.token.inspect.return_value = SimpleNamespace(capabilities=[])
+    out = json.loads(
+        delete_container_constraints(
+            client,
+            constraints=[
+                {
+                    "space": "sp_x",
+                    "externalId": "Asset",
+                    "constraint": "auditableEntityPresent",
+                },
+                {
+                    "space": "sp_x",
+                    "containerExternalId": "Asset",
+                    "identifier": "gone",
+                },
+            ],
+            dry_run=True,
+        )
+    )
+    assert out["dryRun"] is True
+    assert out["found"] == 1
+    assert out["items"] == [
+        {
+            "space": "sp_x",
+            "containerExternalId": "Asset",
+            "identifier": "auditableEntityPresent",
+        }
+    ]
+    assert out["missing"] == [
+        {"space": "sp_x", "containerExternalId": "Asset", "identifier": "gone"}
+    ]
+    assert client.data_modeling.containers.delete_constraints.call_count == 0
+
+
+def test_delete_container_constraints_later_batch_reports_completed_ids() -> None:
+    client = MagicMock()
+    existing = _schema_obj("sp_x", "Asset")
+    existing.constraints = {f"c-{i}": object() for i in range(MAX_CONTAINER_CONSTRAINT_DELETE + 1)}
+    client.data_modeling.containers.retrieve.return_value = [existing]
+    client.data_modeling.containers.delete_constraints.side_effect = [
+        [(ContainerId("sp_x", "Asset"), f"c-{i}") for i in range(MAX_CONTAINER_CONSTRAINT_DELETE)],
+        CogniteAPIError("delete failed", 400),
+    ]
+    items = [
+        {
+            "space": "sp_x",
+            "containerExternalId": "Asset",
+            "identifier": f"c-{i}",
+        }
+        for i in range(MAX_CONTAINER_CONSTRAINT_DELETE + 1)
+    ]
+    out = json.loads(delete_container_constraints(client, constraints=items, dry_run=False))
+    assert out["error"] == "CogniteAPIError"
+    assert out["completedBatches"] == 1
+    assert len(out["items"]) == MAX_CONTAINER_CONSTRAINT_DELETE
+
+
+def test_delete_container_constraints_skips_missing_on_real_delete() -> None:
+    client = MagicMock()
+    existing = _schema_obj("sp_x", "Asset")
+    existing.constraints = {"auditableEntityPresent": object()}
+    client.data_modeling.containers.retrieve.return_value = [existing]
+    client.data_modeling.containers.delete_constraints.side_effect = lambda ids: list(ids)
+    out = json.loads(
+        delete_container_constraints(
+            client,
+            constraints=[
+                {
+                    "space": "sp_x",
+                    "containerExternalId": "Asset",
+                    "identifier": "auditableEntityPresent",
+                },
+                {
+                    "space": "sp_x",
+                    "containerExternalId": "Asset",
+                    "identifier": "gone",
+                },
+            ],
+            dry_run=False,
+        )
+    )
+    assert out["deleted"] is True
+    assert out["count"] == 1
+    assert out["items"] == [
+        {
+            "space": "sp_x",
+            "containerExternalId": "Asset",
+            "identifier": "auditableEntityPresent",
+        }
+    ]
+    assert out["missing"] == [
+        {"space": "sp_x", "containerExternalId": "Asset", "identifier": "gone"}
+    ]
+    deleted = client.data_modeling.containers.delete_constraints.call_args.args[0]
+    assert deleted == [(ContainerId("sp_x", "Asset"), "auditableEntityPresent")]
+
+
 def test_delete_data_models_chunks_at_100() -> None:
     client = MagicMock()
     client.data_modeling.data_models.retrieve.side_effect = lambda ids, inline_views=False: [
@@ -517,6 +647,36 @@ def test_apply_containers_rejects_too_many_indexes() -> None:
     )
     assert out["error"] == "InvalidArgument"
     assert str(MAX_INDEXES_PER_CONTAINER) in out["message"]
+
+
+def test_apply_containers_rejects_too_many_constraints() -> None:
+    constraints = {
+        f"c-{i}": {
+            "constraintType": "uniqueness",
+            "properties": ["name"],
+            "bySpace": True,
+        }
+        for i in range(MAX_CONSTRAINTS_PER_CONTAINER + 1)
+    }
+    out = json.loads(
+        apply_containers(
+            MagicMock(),
+            containers=[
+                {
+                    "space": "sp_x",
+                    "externalId": "Asset",
+                    "usedFor": "node",
+                    "properties": {
+                        "name": {"type": {"type": "text", "list": False}, "nullable": True},
+                    },
+                    "constraints": constraints,
+                }
+            ],
+            dry_run=True,
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert str(MAX_CONSTRAINTS_PER_CONTAINER) in out["message"]
 
 
 def test_apply_views_record_view_uses_stream_id() -> None:

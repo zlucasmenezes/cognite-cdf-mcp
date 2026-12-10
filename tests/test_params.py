@@ -53,6 +53,8 @@ def test_parse_filter_validates_nested_in() -> None:
 
 def test_get_filter_docs_includes_limits_and_search_guidance() -> None:
     from cognite_cdf_mcp.tools.params import (
+        MAX_CONSTRAINTS_PER_CONTAINER,
+        MAX_CONTAINER_CONSTRAINT_DELETE,
         MAX_CONTAINER_INDEX_DELETE,
         MAX_INDEXES_PER_CONTAINER,
         MAX_SCHEMA_PER_REQUEST,
@@ -66,7 +68,11 @@ def test_get_filter_docs_includes_limits_and_search_guidance() -> None:
     assert docs["limits"]["spacesApplyDeleteMaxItemsPerCall"] == MAX_SPACES_PER_REQUEST
     assert docs["limits"]["indexesPerContainerMax"] == MAX_INDEXES_PER_CONTAINER
     assert docs["limits"]["containerIndexDeleteMaxPerCall"] == MAX_CONTAINER_INDEX_DELETE
-    assert "delete_container_indexes" in " ".join(docs["limits"]["notes"])
+    assert docs["limits"]["constraintsPerContainerMax"] == MAX_CONSTRAINTS_PER_CONTAINER
+    assert docs["limits"]["containerConstraintDeleteMaxPerCall"] == MAX_CONTAINER_CONSTRAINT_DELETE
+    notes = " ".join(docs["limits"]["notes"])
+    assert "delete_container_indexes" in notes
+    assert "delete_container_constraints" in notes
     assert "searchThenQuery" in docs["searchVsQuery"]
     assert "operator=AND" in docs["searchVsQuery"]["search_instances"]
     assert "docs.cognite.com" in docs["docs"]["searchFeatures"]
