@@ -1,4 +1,4 @@
-"""Unit tests for list_record_views and record view serialization."""
+"""Unit tests for Streams & Records tools (list_record_views / query_records)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from cognite.client.data_classes.data_modeling.records import RecordSourceSelector, TimeRange
+
 from cognite_cdf_mcp.tools.get_view import _serialize_view_detail
 from cognite_cdf_mcp.tools.list_record_views import list_record_views
+from cognite_cdf_mcp.tools.params import MAX_RECORDS_FILTER_LIMIT
+from cognite_cdf_mcp.tools.query_records import query_records
 
 
 def test_list_record_views_passes_used_for_and_serializes_stream_id() -> None:
@@ -60,3 +64,137 @@ def test_get_view_serialize_includes_stream_id() -> None:
     detail = _serialize_view_detail(view)
     assert detail["streamId"] == ["alarm-stream"]
     assert detail["usedFor"] == "record"
+
+
+def _record_view(*, stream_id: str | list[str] | None = "alarm-stream") -> SimpleNamespace:
+    return SimpleNamespace(
+        space="sp_r",
+        external_id="AlarmEvent",
+        version="v1",
+        used_for="record",
+        stream_id=stream_id,
+    )
+
+
+def test_query_records_resolves_stream_and_builds_selector() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view()]
+
+    record = MagicMock()
+    record.dump.return_value = {
+        "space": "sp_r",
+        "externalId": "rec-1",
+        "properties": {"severity": "high"},
+    }
+    client.data_modeling.records.filter.return_value = [record]
+
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            filter={"equals": {"property": ["sp_r", "AlarmEvent/v1", "severity"], "value": "high"}},
+            last_updated_time={"gte": 1700000000000},
+            properties=["severity"],
+            limit=25,
+        )
+    )
+
+    client.data_modeling.views.retrieve.assert_called_once()
+    kwargs = client.data_modeling.records.filter.call_args.kwargs
+    assert kwargs["stream_id"] == "alarm-stream"
+    assert isinstance(kwargs["last_updated_time"], TimeRange)
+    assert kwargs["last_updated_time"].gte == 1700000000000
+    assert kwargs["limit"] == 25
+    sources = kwargs["sources"]
+    assert len(sources) == 1
+    assert isinstance(sources[0], RecordSourceSelector)
+    assert sources[0].source.space == "sp_r"
+    assert sources[0].source.external_id == "AlarmEvent"
+    assert sources[0].source.version == "v1"
+    assert list(sources[0].properties) == ["severity"]
+    assert kwargs["filter"] is not None
+
+    assert out["streamId"] == "alarm-stream"
+    assert out["view"] == {
+        "space": "sp_r",
+        "externalId": "AlarmEvent",
+        "version": "v1",
+    }
+    assert out["count"] == 1
+    assert out["items"][0]["externalId"] == "rec-1"
+    assert "nextCursor" not in out
+
+
+def test_query_records_stream_id_override() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view(stream_id="from-view")]
+    client.data_modeling.records.filter.return_value = []
+
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            stream_id="override-stream",
+        )
+    )
+    assert client.data_modeling.records.filter.call_args.kwargs["stream_id"] == "override-stream"
+    assert out["streamId"] == "override-stream"
+
+
+def test_query_records_rejects_non_record_view() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [
+        SimpleNamespace(
+            space="cdf_cdm",
+            external_id="CogniteAsset",
+            version="v1",
+            used_for="node",
+            stream_id=None,
+        )
+    ]
+    out = json.loads(
+        query_records(
+            client,
+            view_space="cdf_cdm",
+            view_external_id="CogniteAsset",
+            view_version="v1",
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert "usedFor" in out["message"]
+    assert client.data_modeling.records.filter.call_count == 0
+
+
+def test_query_records_rejects_limit_over_max() -> None:
+    client = MagicMock()
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            limit=MAX_RECORDS_FILTER_LIMIT + 1,
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert str(MAX_RECORDS_FILTER_LIMIT) in out["message"]
+    assert client.data_modeling.views.retrieve.call_count == 0
+
+
+def test_query_records_rejects_missing_stream() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view(stream_id=None)]
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert "streamId" in out["message"]

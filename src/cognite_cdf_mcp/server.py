@@ -49,6 +49,7 @@ from cognite_cdf_mcp.tools.list_spaces import list_spaces as _list_spaces
 from cognite_cdf_mcp.tools.list_views import list_views as _list_views
 from cognite_cdf_mcp.tools.params import DEFAULT_DRY_RUN, DEFAULT_LIMIT
 from cognite_cdf_mcp.tools.query_instances import query_instances as _query_instances
+from cognite_cdf_mcp.tools.query_records import query_records as _query_records
 from cognite_cdf_mcp.tools.search_instances import search_instances as _search_instances
 
 # stdout is reserved for MCP JSON-RPC; keep all logs on stderr.
@@ -534,6 +535,46 @@ def query_instances(
         properties=properties,
         limit=limit,
         cursor=cursor,
+        include_typing=include_typing,
+    )
+
+
+@mcp.tool(title="Query records", annotations=READ_ANNOTATIONS)
+def query_records(
+    view_space: str,
+    view_external_id: str,
+    view_version: str,
+    stream_id: str | None = None,
+    filter: dict[str, Any] | str | None = None,
+    last_updated_time: dict[str, Any] | str | None = None,
+    properties: list[str] | None = None,
+    limit: int = DEFAULT_LIMIT,
+    include_typing: bool = False,
+    environment: str | None = None,
+) -> str:
+    """Filter Streams & Records through a record view (no nextCursor).
+
+    Requires streamRecordsAcl:READ and dataModelsAcl:READ.
+    Resolves streamId from the view unless stream_id is passed. View must have
+    usedFor=record. Default limit is 100 (max 1000); the filter endpoint does
+    not paginate. Immutable streams require last_updated_time with a lower
+    bound (gte or gt), e.g. {"gte": 1700000000000}. Prefer list_record_views
+    then query_records — not query_instances.
+
+    environment: optional alias from list_environments (default: session environment;
+    see use_environment).
+    """
+    return _call(
+        environment,
+        _query_records,
+        view_space=view_space,
+        view_external_id=view_external_id,
+        view_version=view_version,
+        stream_id=stream_id,
+        filter=filter,
+        last_updated_time=last_updated_time,
+        properties=properties,
+        limit=limit,
         include_typing=include_typing,
     )
 
