@@ -13,10 +13,14 @@ def test_server_imports_and_registers_core_tools() -> None:
     assert "use_environment" in tools
     assert "get_access" in tools
     assert "query_instances" in tools
+    assert "list_record_views" in tools
+    assert "query_records" in tools
     assert "get_filter_docs" in tools
 
     # CDF tools expose optional environment; filter docs does not call CDF.
     assert "environment" in tools["query_instances"].parameters["properties"]
+    assert "environment" in tools["list_record_views"].parameters["properties"]
+    assert "environment" in tools["query_records"].parameters["properties"]
     assert "environment" in tools["get_access"].parameters["properties"]
     assert "space" in tools["get_access"].parameters["properties"]
     assert "environment" not in tools["get_filter_docs"].parameters.get("properties", {})
@@ -35,6 +39,12 @@ def test_server_imports_and_registers_core_tools() -> None:
     assert filter_docs.open_world_hint is False
     assert filter_docs.read_only_hint is True
     assert tools["query_instances"].annotations.open_world_hint is True
+    assert tools["list_record_views"].annotations.read_only_hint is True
+    assert tools["query_records"].annotations.read_only_hint is True
+    assert tools["query_records"].annotations.open_world_hint is True
+    query_records_doc = tools["query_records"].description or ""
+    assert "nextCursor" in query_records_doc or "does not paginate" in query_records_doc
+    assert "last_updated_time" in tools["query_records"].parameters["properties"]
 
     # Schema write tools added on feat/schema-writes must stay registered.
     for name in (

@@ -33,11 +33,18 @@ Every CDF tool below also accepts an optional `environment` argument that overri
 | `get_data_model` | Retrieve one data model by space / externalId / version |
 | `list_spaces` | List spaces (`limit=100`, `cursor` / `nextCursor`) |
 | `get_space` | Retrieve one space by id |
-| `list_views` | List views (lean metadata; `limit=100`, `cursor` / `nextCursor`) |
-| `get_view` | Retrieve one view by space / externalId / version |
+| `list_views` | List views (lean metadata; `limit=100`, `cursor` / `nextCursor`; excludes record views by API default) |
+| `get_view` | Retrieve one view by space / externalId / version (includes `streamId` for record views) |
 | `list_containers` | List containers (lean metadata; `limit=100`, `cursor` / `nextCursor`) |
 | `get_container` | Retrieve one container by space / externalId |
 | `get_filter_docs` | Filter DSL, DM limits (`in` ≤1000, write batches), search vs query tips |
+
+### Streams & Records reads (`streamRecordsAcl:READ` + `dataModelsAcl:READ`)
+
+| Tool | Description |
+| --- | --- |
+| `list_record_views` | List record views (`usedFor=record`; lean metadata + `streamId`; `limit=100`, `cursor` / `nextCursor`) |
+| `query_records` | Filter records through a record view (`filter`, optional `last_updated_time`, `properties`; default `limit=100`, max 1000; **no** `nextCursor`) |
 
 ### Instance reads (`dataModelInstancesAcl:READ`)
 
@@ -288,6 +295,11 @@ Open the Inspector URL, connect, and call the list/get tools for spaces, data mo
 
 1. `get_filter_docs` if you need filter syntax.
 2. `aggregate_instances` with e.g. `aggregates={"count":{"property":"externalId"}}`, plus `instance_space` and/or `filter`.
+
+### Read Streams & Records
+
+1. `list_record_views` (optionally by space) → pick a view and note its `streamId`.
+2. `query_records` with that view (`view_space` / `view_external_id` / `view_version`). Pass `last_updated_time` (e.g. `{"gte": 1700000000000}`) for immutable streams. Do not use `query_instances` for record views; there is no `nextCursor` on `query_records` (max `limit` 1000).
 
 ### Compare / act across QA and prod
 

@@ -19,7 +19,10 @@ from cognite_cdf_mcp.tools.params import (
 FILTER_DOCS: dict = {
     "overview": (
         "CDF instance filters are JSON objects passed to query_instances, "
-        "search_instances, and aggregate_instances. Property paths are arrays."
+        "search_instances, and aggregate_instances. Property paths are arrays. "
+        "Streams & Records use query_records (not query_instances); list record "
+        "views with list_record_views. query_records has no nextCursor (limit ≤1000) "
+        "and immutable streams require last_updated_time with gte or gt."
     ),
     "docs": {
         "limitsAndRestrictions": (
@@ -48,7 +51,14 @@ FILTER_DOCS: dict = {
         "query_instances": (
             "Exact-match filtering (equals, in, range, hasData, …) with cursor "
             "pagination. Prefer for deterministic reads and hydrating candidates. "
-            "Pass properties=[…] instead of '*' when you only need a few fields."
+            "Pass properties=[…] instead of '*' when you only need a few fields. "
+            "Not for Streams & Records — use query_records on a record view."
+        ),
+        "query_records": (
+            "Filter records through a usedFor=record view (resolves streamId). "
+            "Same filter DSL; optional last_updated_time {gte,gt,lte,lt} "
+            "(required lower bound for immutable streams). Single page only — "
+            "no nextCursor; limit max 1000."
         ),
         "searchThenQuery": (
             "Discovery pattern: search_instances to rank candidate anchors, then "
@@ -87,8 +97,9 @@ FILTER_DOCS: dict = {
             f"`delete_container_constraints` chunks to "
             f"{MAX_CONTAINER_CONSTRAINT_DELETE}. Omitting an index/constraint on "
             "apply_containers does not remove it.",
-            "Only query_instances and schema list_* tools return nextCursor. "
-            "search_instances and aggregate_instances do not. Page with "
+            "Only query_instances and schema list_* tools (including "
+            "list_record_views) return nextCursor. search_instances, "
+            "aggregate_instances, and query_records do not. Page with "
             "nextCursor instead of raising limits aggressively. Exceeding CDF "
             "concurrency budgets returns 429.",
         ],
@@ -192,6 +203,8 @@ FILTER_DOCS: dict = {
         "Dedupe by space+externalId when merging batched in-filter or multi-step results.",
         "aggregate_instances properties are strings relative to the view, e.g. "
         '{"count": {"property": "externalId"}} or {"count": {"property": "name"}}.',
+        "For Streams & Records: list_record_views → query_records; do not use "
+        "query_instances. Pass last_updated_time for immutable streams.",
     ],
 }
 
