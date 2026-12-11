@@ -44,6 +44,7 @@ from cognite_cdf_mcp.tools.get_view import get_view as _get_view
 from cognite_cdf_mcp.tools.inspect_instance import inspect_instance as _inspect_instance
 from cognite_cdf_mcp.tools.list_containers import list_containers as _list_containers
 from cognite_cdf_mcp.tools.list_data_models import list_data_models as _list_data_models
+from cognite_cdf_mcp.tools.list_record_views import list_record_views as _list_record_views
 from cognite_cdf_mcp.tools.list_spaces import list_spaces as _list_spaces
 from cognite_cdf_mcp.tools.list_views import list_views as _list_views
 from cognite_cdf_mcp.tools.params import DEFAULT_DRY_RUN, DEFAULT_LIMIT
@@ -340,6 +341,7 @@ def get_view(
     """Retrieve a specific view by space, externalId, and version.
 
     Requires dataModelsAcl:READ. Returns view metadata and property definitions.
+    Record views also include streamId.
 
     environment: optional alias from list_environments (default: session environment;
     see use_environment).
@@ -351,6 +353,35 @@ def get_view(
         external_id=external_id,
         version=version,
         include_inherited_properties=include_inherited_properties,
+    )
+
+
+@mcp.tool(title="List record views", annotations=READ_ANNOTATIONS)
+def list_record_views(
+    space: str | None = None,
+    all_versions: bool = False,
+    include_global: bool = False,
+    limit: int = DEFAULT_LIMIT,
+    cursor: str | None = None,
+    environment: str | None = None,
+) -> str:
+    """List Streams & Records views (usedFor=record; lean metadata + streamId).
+
+    Requires dataModelsAcl:READ. Regular list_views excludes record views by
+    API default. Prefer filtering by space for large projects. Default limit
+    is 100. Returns nextCursor when more pages are available.
+
+    environment: optional alias from list_environments (default: session environment;
+    see use_environment).
+    """
+    return _call(
+        environment,
+        _list_record_views,
+        space=space,
+        all_versions=all_versions,
+        include_global=include_global,
+        limit=limit,
+        cursor=cursor,
     )
 
 
