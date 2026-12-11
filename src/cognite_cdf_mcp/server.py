@@ -433,8 +433,8 @@ def get_filter_docs() -> str:
     """Return CDF instance filter DSL examples, limits, and search-vs-query tips.
 
     Use before writing filters for query_instances / search_instances /
-    aggregate_instances. Covers in-filter ≤1000, apply/delete batching,
-    AND/OR search, and the search-then-query discovery pattern.
+    aggregate_instances / query_records. Covers in-filter ≤1000, apply/delete
+    batching, AND/OR search, search-then-query, and Streams & Records notes.
     """
     return _get_filter_docs()
 
