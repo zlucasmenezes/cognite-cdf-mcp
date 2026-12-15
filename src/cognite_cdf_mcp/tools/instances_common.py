@@ -93,3 +93,10 @@ def dump_maybe(value: Any) -> Any:
     if isinstance(value, list):
         return [dump_maybe(v) for v in value]
     return value
+
+
+def dump_typing(result: Any) -> dict[str, Any] | None:
+    """Serialize SDK ``.typing`` (TypeInformation) when ``include_typing=True``."""
+    typing = getattr(result, "typing", None)
+    dumped = dump_maybe(typing)
+    return dumped if isinstance(dumped, dict) else None

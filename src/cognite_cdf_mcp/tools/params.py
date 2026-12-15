@@ -13,6 +13,9 @@ DEFAULT_LIMIT = 100
 # https://docs.cognite.com/cdf/dm/dm_reference/dm_limits_and_restrictions
 MAX_INSTANCE_WRITE_BATCH = 1000
 MAX_IN_FILTER_VALUES = 1000
+# Records filter endpoint returns one page and does not paginate (limit 1–1000).
+# https://api-docs.cognite.com/20230101/tag/Records/operation/filterRecords
+MAX_RECORDS_FILTER_LIMIT = 1000
 
 # CDF spaces apply, delete, and retrieve-by-ids accept at most 100 spaces per request.
 MAX_SPACES_PER_REQUEST = 100

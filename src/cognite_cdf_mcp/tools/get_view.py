@@ -32,6 +32,7 @@ def _serialize_view_detail(view: Any) -> dict[str, Any]:
         "name": view.name,
         "description": view.description,
         "usedFor": view.used_for,
+        "streamId": getattr(view, "stream_id", None),
         "isGlobal": view.is_global,
         "writable": getattr(view, "writable", None),
         "createdTime": getattr(view, "created_time", None),
