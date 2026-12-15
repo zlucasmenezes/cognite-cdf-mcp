@@ -56,8 +56,9 @@ FILTER_DOCS: dict = {
         ),
         "query_records": (
             "Filter records through a usedFor=record view (resolves streamId). "
-            "Same filter DSL; optional last_updated_time {gte,gt,lte,lt} "
-            "(required lower bound for immutable streams). Single page only — "
+            "Same filter DSL; optional last_updated_time {gte,gt,lte,lt} — "
+            "when set, gte or gt is required (immutable streams always need it). "
+            "Single page only — "
             "no nextCursor; limit max 1000."
         ),
         "searchThenQuery": (
