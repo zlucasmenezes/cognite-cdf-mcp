@@ -24,7 +24,7 @@ def test_list_record_views_passes_used_for_and_serializes_stream_id() -> None:
             "name": "Alarm",
             "description": "alarms",
             "usedFor": "record",
-            "streamId": "alarm-stream",
+            "streamId": ["alarm-stream"],
             "isGlobal": False,
             "writable": True,
         }
@@ -40,7 +40,8 @@ def test_list_record_views_passes_used_for_and_serializes_stream_id() -> None:
     assert fetch.call_args.kwargs["limit"] == 50
     assert out["count"] == 1
     assert out["nextCursor"] == "next-cursor"
-    assert out["items"][0]["streamId"] == "alarm-stream"
+    # REST / SDK expose streamId as a list (at most one stream in v1).
+    assert out["items"][0]["streamId"] == ["alarm-stream"]
     assert out["items"][0]["usedFor"] == "record"
     assert out["items"][0]["externalId"] == "AlarmEvent"
 
@@ -215,4 +216,39 @@ def test_query_records_rejects_last_updated_time_without_lower_bound() -> None:
     assert out["error"] == "InvalidArgument"
     assert "gte" in out["message"] or "gt" in out["message"]
     assert "lower bound" in out["message"]
+    assert client.data_modeling.records.filter.call_count == 0
+
+
+def test_query_records_rejects_unknown_last_updated_time_keys() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view()]
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            last_updated_time={"gte": 1, "since": 2},
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert "unknown keys" in out["message"]
+    assert client.data_modeling.records.filter.call_count == 0
+
+
+def test_query_records_rejects_multi_stream_view_without_override() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [
+        _record_view(stream_id=["stream-a", "stream-b"])
+    ]
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert "multiple streams" in out["message"]
     assert client.data_modeling.records.filter.call_count == 0
