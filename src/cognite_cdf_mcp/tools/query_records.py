@@ -13,6 +13,7 @@ from cognite.client.data_classes.filters import Filter
 from cognite.client.exceptions import CogniteAPIError, CogniteException
 
 from cognite_cdf_mcp.tools.errors import not_found_view
+from cognite_cdf_mcp.tools.instances_common import dump_typing
 from cognite_cdf_mcp.tools.params import (
     DEFAULT_LIMIT,
     MAX_RECORDS_FILTER_LIMIT,
@@ -167,21 +168,21 @@ def query_records(
             include_typing=include_typing,
         )
 
-        return json.dumps(
-            {
-                "streamId": resolved_stream,
-                "view": {
-                    "space": view_space,
-                    "externalId": view_external_id,
-                    "version": view_version,
-                },
-                "count": len(records),
-                "limit": limit,
-                "properties": selected,
-                "items": [item.dump(camel_case=True) for item in records],
+        payload: dict[str, Any] = {
+            "streamId": resolved_stream,
+            "view": {
+                "space": view_space,
+                "externalId": view_external_id,
+                "version": view_version,
             },
-            indent=2,
-        )
+            "count": len(records),
+            "limit": limit,
+            "properties": selected,
+            "items": [item.dump(camel_case=True) for item in records],
+        }
+        if include_typing:
+            payload["typing"] = dump_typing(records)
+        return json.dumps(payload, indent=2)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"error": "InvalidArgument", "message": str(exc)})
     except CogniteAPIError as exc:

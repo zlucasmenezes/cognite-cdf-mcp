@@ -19,6 +19,7 @@ from cognite.client.exceptions import CogniteAPIError, CogniteException
 from cognite_cdf_mcp.tools.instances_common import (
     InstanceType,
     build_instance_filter,
+    dump_typing,
     serialize_instance,
     view_id,
 )
@@ -94,21 +95,22 @@ def query_instances(
             query,
             include_typing=include_typing,
         )
-        items = list(result.get(_RESULT_SET, []))
+        result_set = result.get(_RESULT_SET)
+        items = list(result_set or [])
         next_cursor = None
         if getattr(result, "cursors", None):
             next_cursor = result.cursors.get(_RESULT_SET)
 
-        return json.dumps(
-            {
-                "count": len(items),
-                "limit": limit,
-                "nextCursor": next_cursor,
-                "properties": selected,
-                "items": [serialize_instance(item) for item in items],
-            },
-            indent=2,
-        )
+        payload: dict[str, Any] = {
+            "count": len(items),
+            "limit": limit,
+            "nextCursor": next_cursor,
+            "properties": selected,
+            "items": [serialize_instance(item) for item in items],
+        }
+        if include_typing:
+            payload["typing"] = dump_typing(result_set)
+        return json.dumps(payload, indent=2)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"error": "InvalidArgument", "message": str(exc)})
     except CogniteAPIError as exc:

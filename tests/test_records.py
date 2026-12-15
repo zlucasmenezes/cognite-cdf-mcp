@@ -126,6 +126,35 @@ def test_query_records_resolves_stream_and_builds_selector() -> None:
     assert out["count"] == 1
     assert out["items"][0]["externalId"] == "rec-1"
     assert "nextCursor" not in out
+    assert "typing" not in out
+
+
+def test_query_records_include_typing_in_response() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view()]
+
+    typing_info = MagicMock()
+    typing_info.dump.return_value = {
+        "sp_r": {"AlarmEvent/v1": {"severity": {"type": {"type": "text"}}}}
+    }
+    records = MagicMock()
+    records.__iter__ = lambda self: iter([])
+    records.__len__ = lambda self: 0
+    records.typing = typing_info
+    client.data_modeling.records.filter.return_value = records
+
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            include_typing=True,
+        )
+    )
+
+    assert client.data_modeling.records.filter.call_args.kwargs["include_typing"] is True
+    assert out["typing"] == {"sp_r": {"AlarmEvent/v1": {"severity": {"type": {"type": "text"}}}}}
 
 
 def test_query_records_stream_id_override() -> None:
