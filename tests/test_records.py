@@ -198,3 +198,21 @@ def test_query_records_rejects_missing_stream() -> None:
     )
     assert out["error"] == "InvalidArgument"
     assert "streamId" in out["message"]
+
+
+def test_query_records_rejects_last_updated_time_without_lower_bound() -> None:
+    client = MagicMock()
+    client.data_modeling.views.retrieve.return_value = [_record_view()]
+    out = json.loads(
+        query_records(
+            client,
+            view_space="sp_r",
+            view_external_id="AlarmEvent",
+            view_version="v1",
+            last_updated_time={"lte": 1700000000000},
+        )
+    )
+    assert out["error"] == "InvalidArgument"
+    assert "gte" in out["message"] or "gt" in out["message"]
+    assert "lower bound" in out["message"]
+    assert client.data_modeling.records.filter.call_count == 0

@@ -78,6 +78,13 @@ def _parse_last_updated_time(
         )
     if not any(parsed.get(key) is not None for key in allowed):
         raise ValueError("last_updated_time must include at least one of gte, gt, lte, lt")
+    # CDF requires a lower bound whenever lastUpdatedTime is sent (immutable streams
+    # always need it; the filter API rejects upper-bound-only ranges).
+    if parsed.get("gte") is None and parsed.get("gt") is None:
+        raise ValueError(
+            "last_updated_time must include a lower bound (gte or gt); "
+            "immutable streams require it and upper-bound-only ranges are rejected"
+        )
     return TimeRange(
         gte=parsed.get("gte"),
         gt=parsed.get("gt"),
