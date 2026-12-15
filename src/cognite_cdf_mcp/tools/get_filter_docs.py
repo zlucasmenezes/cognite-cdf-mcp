@@ -12,6 +12,7 @@ from cognite_cdf_mcp.tools.params import (
     MAX_IN_FILTER_VALUES,
     MAX_INDEXES_PER_CONTAINER,
     MAX_INSTANCE_WRITE_BATCH,
+    MAX_RECORDS_FILTER_LIMIT,
     MAX_SCHEMA_PER_REQUEST,
     MAX_SPACES_PER_REQUEST,
 )
@@ -34,12 +35,24 @@ FILTER_DOCS: dict = {
     },
     "propertyPaths": {
         "instance": ["node|edge", "space|externalId|createdTime|lastUpdatedTime|version|type"],
+        "record": ["space|externalId|createdTime|lastUpdatedTime"],
+        "recordExample": ["space"],
+        "recordIdentityTip": (
+            "query_records identity paths are one-element arrays — "
+            "['space'], ['externalId'], ['createdTime'], ['lastUpdatedTime']. "
+            "Do not use ['node', …] or ['edge', …] on records."
+        ),
         "viewProperty": ["viewSpace", "viewExternalId/version", "propertyId"],
         "viewPropertyExample": ["cdf_cdm", "CogniteAsset/v1", "name"],
         "containerProperty": ["containerSpace", "containerExternalId", "propertyId"],
         "versionedTraversalTip": (
             "In relation / traversal filters prefer "
             "[space, 'ViewExternalId/version', property] — include the view version."
+        ),
+        "streamIdShape": (
+            "list_record_views / get_view return streamId as a list (at most one "
+            "stream in v1). query_records resolves that to a single string in the "
+            "response (or uses stream_id override)."
         ),
     },
     "searchVsQuery": {
@@ -56,10 +69,12 @@ FILTER_DOCS: dict = {
         ),
         "query_records": (
             "Filter records through a usedFor=record view (resolves streamId). "
-            "Same filter DSL; optional last_updated_time {gte,gt,lte,lt} — "
-            "when set, gte or gt is required (immutable streams always need it). "
-            "Single page only — "
-            "no nextCursor; limit max 1000."
+            "Same filter operators; identity property paths differ "
+            "(['space'], ['externalId'], … — not ['node', …]). "
+            "View/container property paths match instances. "
+            "Optional last_updated_time {gte,gt,lte,lt} — when set, gte or gt "
+            "is required (immutable streams always need it). Single page only — "
+            f"no nextCursor; limit max {MAX_RECORDS_FILTER_LIMIT}."
         ),
         "searchThenQuery": (
             "Discovery pattern: search_instances to rank candidate anchors, then "
@@ -77,6 +92,7 @@ FILTER_DOCS: dict = {
         "applyDeleteMaxItemsPerCall": MAX_INSTANCE_WRITE_BATCH,
         "schemaApplyDeleteMaxItemsPerCall": MAX_SCHEMA_PER_REQUEST,
         "spacesApplyDeleteMaxItemsPerCall": MAX_SPACES_PER_REQUEST,
+        "recordsFilterMaxLimit": MAX_RECORDS_FILTER_LIMIT,
         "indexesPerContainerMax": MAX_INDEXES_PER_CONTAINER,
         "containerIndexDeleteMaxPerCall": MAX_CONTAINER_INDEX_DELETE,
         "constraintsPerContainerMax": MAX_CONSTRAINTS_PER_CONTAINER,
@@ -103,6 +119,9 @@ FILTER_DOCS: dict = {
             "aggregate_instances, and query_records do not. Page with "
             "nextCursor instead of raising limits aggressively. Exceeding CDF "
             "concurrency budgets returns 429.",
+            f"query_records accepts at most {MAX_RECORDS_FILTER_LIMIT} rows "
+            "per call and has no cursor; tighten last_updated_time / filter "
+            "instead of raising the limit blindly.",
         ],
     },
     "examples": [
@@ -191,6 +210,24 @@ FILTER_DOCS: dict = {
                 }
             },
         },
+        {
+            "name": "records equals on space (query_records — not node/edge paths)",
+            "filter": {
+                "equals": {
+                    "property": ["space"],
+                    "value": "sp_example",
+                }
+            },
+        },
+        {
+            "name": "records equals on externalId",
+            "filter": {
+                "equals": {
+                    "property": ["externalId"],
+                    "value": "rec-001",
+                }
+            },
+        },
     ],
     "tips": [
         "query_instances already applies hasData for the selected view and "
@@ -206,6 +243,9 @@ FILTER_DOCS: dict = {
         '{"count": {"property": "externalId"}} or {"count": {"property": "name"}}.',
         "For Streams & Records: list_record_views → query_records; do not use "
         "query_instances. Pass last_updated_time for immutable streams.",
+        "On query_records use ['space'] / ['externalId'] — never ['node', "
+        "'externalId']. View property paths still use "
+        "[viewSpace, 'ViewExternalId/version', propertyId].",
     ],
 }
 

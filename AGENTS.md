@@ -47,9 +47,9 @@ Search-then-query: `search_instances` to rank candidate anchors, then `query_ins
 
 ## Streams & Records
 
-Record views (`usedFor: "record"`) do **not** appear in `list_views` (API default excludes them). Use `list_record_views` instead; lean items include `streamId`. `get_view` also returns `streamId` for record views.
+Record views (`usedFor: "record"`) do **not** appear in `list_views` (API default excludes them). Use `list_record_views` instead; lean items include `streamId` as a **list** (at most one stream in v1). `get_view` returns the same list shape for record views. `list_record_views` / `get_view` need `dataModelsAcl:READ` only.
 
-`query_records` reads stream data through a record view (`view_space` / `view_external_id` / `view_version`). It resolves `streamId` from the view unless you pass `stream_id`. Do **not** use `query_instances` for records. The records filter endpoint returns one page and does **not** paginate — there is no `nextCursor`; `limit` defaults to 100 and maxes at 1000. Immutable streams require `last_updated_time` with a lower bound (`gte` or `gt`), for example `{"gte": 1700000000000}`.
+`query_records` reads stream data through a record view (`view_space` / `view_external_id` / `view_version`). It resolves `streamId` from the view (response field is a **string**) unless you pass `stream_id`. Do **not** use `query_instances` for records. Identity filter paths are `["space"]`, `["externalId"]`, `["createdTime"]`, `["lastUpdatedTime"]` — not `["node", …]`. The records filter endpoint returns one page and does **not** paginate — there is no `nextCursor`; `limit` defaults to 100 and maxes at 1000. Immutable streams require `last_updated_time` with a lower bound (`gte` or `gt`), for example `{"gte": 1700000000000}`. Pass `include_typing=true` when you need property typing in the response.
 
 Typical S&R flow: `list_record_views` → `query_records` on the chosen view (plus `last_updated_time` when the stream is immutable).
 
@@ -67,6 +67,7 @@ Search operators: [Search features](https://docs.cognite.com/cdf/dm/dm_concepts/
 Call `get_filter_docs` before writing a filter. Pass `filter` as a JSON object or a JSON string. Property paths are arrays:
 
 - Instance: `["node", "externalId"]` (also `edge`, and `space`, `createdTime`, `lastUpdatedTime`, `version`, `type`).
+- Record (`query_records`): `["space"]`, `["externalId"]`, `["createdTime"]`, `["lastUpdatedTime"]` — not `["node", …]`.
 - View property: `["viewSpace", "ViewExternalId/version", "propertyId"]`. Include the view version, for example `["cdf_cdm", "CogniteAsset/v1", "name"]`.
 - Container property: `["containerSpace", "containerExternalId", "propertyId"]`.
 
