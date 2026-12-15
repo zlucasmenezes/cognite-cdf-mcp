@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+* **mcp:** add Streams & Records tools (`list_record_views`, `query_records`) and expose `streamId` on `get_view`; require `cognite-sdk>=8.12`
+* **mcp:** return `typing` in `query_records` / `query_instances` / `search_instances` when `include_typing=true`
 * **mcp:** add `delete_container_constraints` (CDF `POST /models/containers/constraints/delete`; omit-on-upsert via `apply_containers` does not remove constraints)
 
 ## [0.2.1](https://github.com/zlucasmenezes/cognite-cdf-mcp/compare/v0.2.0...v0.2.1) (2026-11-19)
